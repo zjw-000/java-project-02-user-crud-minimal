@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>User CRUD Minimal</title>
+    <style>
+        body { font-family: Arial, sans-serif; max-width: 900px; margin: 30px auto; padding: 0 16px; background: #f7f8fa; color: #222; }
+        h1 { margin-bottom: 8px; }
+        .card { background: #fff; border-radius: 12px; padding: 18px; margin-bottom: 20px; box-shadow: 0 2px 10px rgba(0,0,0,0.08); }
+        .row { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+        input { padding: 10px; border: 1px solid #ccc; border-radius: 8px; min-width: 180px; }
+        button { padding: 10px 14px; border: 0; border-radius: 8px; cursor: pointer; }
+        .primary { background: #1677ff; color: white; }
+        .warn { background: #faad14; color: white; }
+        .danger { background: #ff4d4f; color: white; }
+        .muted { background: #f0f0f0; }
+        table { width: 100%; border-collapse: collapse; }
+        th, td { padding: 12px; border-bottom: 1px solid #eee; text-align: left; }
+        .status { margin-top: 8px; color: #555; }
+        .small { color: #888; font-size: 13px; }
+    </style>
+</head>
+<body>
+    <h1>最小用户 CRUD 页面</h1>
+    <p class="small">前端页面直接调用同源接口 <code>/users</code>。</p>
+
+    <div class="card">
+        <h2 id="formTitle">新增用户</h2>
+        <div class="row">
+            <input id="userId" type="hidden">
+            <input id="name" placeholder="请输入姓名">
+            <input id="age" type="number" placeholder="请输入年龄">
+        </div>
+        <div class="row">
+            <button class="primary" id="saveBtn">保存</button>
+            <button class="warn" id="updateBtn" style="display:none;">更新</button>
+            <button class="muted" id="cancelBtn" style="display:none;">取消编辑</button>
+            <button class="muted" id="reloadBtn">刷新列表</button>
+        </div>
+        <div class="status" id="status">准备就绪</div>
+    </div>
+
+    <div class="card">
+        <h2>用户列表</h2>
+        <table>
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>姓名</th>
+                    <th>年龄</th>
+                    <th>操作</th>
+                </tr>
+            </thead>
+            <tbody id="userTableBody"></tbody>
+        </table>
+    </div>
+
+    <script>
+        const userIdInput = document.getElementById('userId');
+        const nameInput = document.getElementById('name');
+        const ageInput = document.getElementById('age');
+        const statusBox = document.getElementById('status');
+        const tbody = document.getElementById('userTableBody');
+        const formTitle = document.getElementById('formTitle');
+        const saveBtn = document.getElementById('saveBtn');
+        const updateBtn = document.getElementById('updateBtn');
+        const cancelBtn = document.getElementById('cancelBtn');
+        const reloadBtn = document.getElementById('reloadBtn');
+
+        function setStatus(msg) {
+            statusBox.textContent = msg;
+        }
+
+        function resetForm() {
+            userIdInput.value = '';
+            nameInput.value = '';
+            ageInput.value = '';
+            formTitle.textContent = '新增用户';
+            saveBtn.style.display = 'inline-block';
+            updateBtn.style.display = 'none';
+            cancelBtn.style.display = 'none';
+        }
+
+        function startEdit(user) {
+            userIdInput.value = user.id;
+            nameInput.value = user.name;
+            ageInput.value = user.age;
+            formTitle.textContent = '编辑用户';
+            saveBtn.style.display = 'none';
+            updateBtn.style.display = 'inline-block';
+            cancelBtn.style.display = 'inline-block';
+            setStatus('正在编辑 ID=' + user.id);
+        }
+
+        function createUserRow(user) {
+            const tr = document.createElement('tr');
+            tr.setAttribute('data-user-id', user.id);
+            tr.innerHTML = `
+                <td>${user.id}</td>
+                <td>${user.name}</td>
+                <td>${user.age}</td>
+                <td>
+                    <button class="warn" data-edit='${JSON.stringify(user)}'>编辑</button>
+                    <button class="danger" data-delete='${user.id}'>删除</button>
+                </td>
+            `;
+            return tr;
+        }
+
+        function replaceUserRow(user) {
+            const oldRow = tbody.querySelector(`tr[data-user-id="${user.id}"]`);
+            const newRow = createUserRow(user);
+
+            if (oldRow) {
+                oldRow.replaceWith(newRow);
+                return true;
+            }
+
+            return false;
+        }
+
+        async function loadUsers() {
+            setStatus('正在加载用户列表...');
+            const response = await fetch('/users');
+            const users = await response.json();
+            tbody.innerHTML = '';
+
+            users.forEach(user => {
+                const tr = createUserRow(user);
+                tbody.appendChild(tr);
+            });
+
+            setStatus('加载完成，共 ' + users.length + ' 条数据');
+        }
+
+        async function createUser() {
+            const payload = {
+                name: nameInput.value.trim(),
+                age: Number(ageInput.value)
+            };
+            await fetch('/users', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            resetForm();
+            await loadUsers();
+            setStatus('新增成功');
+        }
+
+        async function updateUser() {
+            const id = userIdInput.value;
+            const payload = {
+                name: nameInput.value.trim(),
+                age: Number(ageInput.value)
+            };
+            const response = await fetch('/users/' + id, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            const updatedUser = await response.json();
+            const replaced = replaceUserRow(updatedUser);
+            resetForm();
+            if (replaced) {
+                setStatus('更新成功: 已局部更新 ID=' + updatedUser.id);
+                return;
+            }
+            await loadUsers();
+            setStatus('更新成功，但未找到原行，已自动全量刷新');
+        }
+
+        async function deleteUser(id) {
+            await fetch('/users/' + id, { method: 'DELETE' });
+            await loadUsers();
+            setStatus('删除成功: ID=' + id);
+        }
+
+        saveBtn.addEventListener('click', async () => {
+            if (!nameInput.value.trim() || !ageInput.value) {
+                setStatus('姓名和年龄不能为空');
+                return;
+            }
+            await createUser();
+        });
+
+        updateBtn.addEventListener('click', async () => {
+            if (!userIdInput.value) {
+                setStatus('当前没有可更新的用户');
+                return;
+            }
+            await updateUser();
+        });
+
+        cancelBtn.addEventListener('click', () => {
+            resetForm();
+            setStatus('已取消编辑');
+        });
+
+        reloadBtn.addEventListener('click', loadUsers);
+
+        tbody.addEventListener('click', async (event) => {
+            const editData = event.target.getAttribute('data-edit');
+            const deleteId = event.target.getAttribute('data-delete');
+
+            if (editData) {
+                startEdit(JSON.parse(editData));
+            }
+
+            if (deleteId) {
+                await deleteUser(deleteId);
+            }
+        });
+
+        loadUsers();
+    </script>
+</body>
+</html>

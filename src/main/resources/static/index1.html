@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>User CRUD Minimal - DOM注释版</title>
+    <style>
+        body { font-family: Arial, sans-serif; max-width: 900px; margin: 30px auto; padding: 0 16px; background: #f7f8fa; color: #222; }
+        h1 { margin-bottom: 8px; }
+        .card { background: #fff; border-radius: 12px; padding: 18px; margin-bottom: 20px; box-shadow: 0 2px 10px rgba(0,0,0,0.08); }
+        .row { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+        input { padding: 10px; border: 1px solid #ccc; border-radius: 8px; min-width: 180px; }
+        button { padding: 10px 14px; border: 0; border-radius: 8px; cursor: pointer; }
+        .primary { background: #1677ff; color: white; }
+        .warn { background: #faad14; color: white; }
+        .danger { background: #ff4d4f; color: white; }
+        .muted { background: #f0f0f0; }
+        table { width: 100%; border-collapse: collapse; }
+        th, td { padding: 12px; border-bottom: 1px solid #eee; text-align: left; }
+        .status { margin-top: 8px; color: #555; }
+        .small { color: #888; font-size: 13px; }
+    </style>
+</head>
+<body>
+    <h1>最小用户 CRUD 页面</h1>
+    <p class="small">前端页面直接调用同源接口 <code>/users</code>。</p>
+
+    <div class="card">
+        <h2 id="formTitle">新增用户</h2>
+        <div class="row">
+            <input id="userId" type="hidden">
+            <input id="name" placeholder="请输入姓名">
+            <input id="age" type="number" placeholder="请输入年龄">
+        </div>
+        <div class="row">
+            <button class="primary" id="saveBtn">保存</button>
+            <button class="warn" id="updateBtn" style="display:none;">更新</button>
+            <button class="muted" id="cancelBtn" style="display:none;">取消编辑</button>
+            <button class="muted" id="reloadBtn">刷新列表</button>
+        </div>
+        <div class="status" id="status">准备就绪</div>
+    </div>
+
+    <div class="card">
+        <h2>用户列表</h2>
+        <table>
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>姓名</th>
+                    <th>年龄</th>
+                    <th>操作</th>
+                </tr>
+            </thead>
+            <tbody id="userTableBody"></tbody>
+        </table>
+    </div>
+
+    <script>
+        // ===== 拿 DOM：把 HTML 元素从页面中取出来，交给 JS 变量使用 =====
+        const userIdInput = document.getElementById('userId');     // 拿 DOM
+        const nameInput = document.getElementById('name');         // 拿 DOM
+        const ageInput = document.getElementById('age');           // 拿 DOM
+        const statusBox = document.getElementById('status');       // 拿 DOM
+        const tbody = document.getElementById('userTableBody');    // 拿 DOM
+        const formTitle = document.getElementById('formTitle');    // 拿 DOM
+        const saveBtn = document.getElementById('saveBtn');        // 拿 DOM
+        const updateBtn = document.getElementById('updateBtn');    // 拿 DOM
+        const cancelBtn = document.getElementById('cancelBtn');    // 拿 DOM
+        const reloadBtn = document.getElementById('reloadBtn');    // 拿 DOM
+
+        function setStatus(msg) {
+            // 改 DOM：修改状态栏显示的文字
+            statusBox.textContent = msg;                           // 改 DOM
+        }
+
+        function resetForm() {
+            // ===== 页面状态切换：从“编辑状态”恢复到“新增状态” =====
+            // 改 DOM：清空表单值
+            userIdInput.value = '';                               // 改 DOM
+            nameInput.value = '';                                 // 改 DOM
+            ageInput.value = '';                                  // 改 DOM
+
+            // 改 DOM：修改标题文字
+            formTitle.textContent = '新增用户';                    // 改 DOM
+
+            // 页面状态切换 + 改 DOM：切换按钮显示状态
+            saveBtn.style.display = 'inline-block';               // 页面状态切换 / 改 DOM
+            updateBtn.style.display = 'none';                     // 页面状态切换 / 改 DOM
+            cancelBtn.style.display = 'none';                     // 页面状态切换 / 改 DOM
+        }
+
+        function startEdit(user) {
+            // ===== 页面状态切换：从“新增状态”进入“编辑状态” =====
+            // 改 DOM：把当前用户旧数据回填到输入框
+            userIdInput.value = user.id;                          // 改 DOM
+            nameInput.value = user.name;                          // 改 DOM
+            ageInput.value = user.age;                            // 改 DOM
+
+            // 改 DOM：把标题改成“编辑用户”
+            formTitle.textContent = '编辑用户';                    // 改 DOM
+
+            // 页面状态切换 + 改 DOM：隐藏保存，显示更新和取消
+            saveBtn.style.display = 'none';                       // 页面状态切换 / 改 DOM
+            updateBtn.style.display = 'inline-block';             // 页面状态切换 / 改 DOM
+            cancelBtn.style.display = 'inline-block';             // 页面状态切换 / 改 DOM
+
+            // 改 DOM：更新状态栏
+            setStatus('正在编辑 ID=' + user.id);                  // 改 DOM（通过 setStatus）
+        }
+
+        async function loadUsers() {
+            // 改 DOM：先告诉页面“正在加载”
+            setStatus('正在加载用户列表...');                     // 改 DOM
+
+            // ===== 发请求：向后端 GET /users 获取全量用户列表 =====
+            const response = await fetch('/users');               // 发请求
+            const users = await response.json();                  // 处理响应 JSON（不是改 DOM）
+
+            // 改 DOM：先清空旧表格
+            tbody.innerHTML = '';                                 // 改 DOM
+
+            users.forEach(user => {
+                // 改 DOM：创建新的 tr 节点
+                const tr = document.createElement('tr');          // 改 DOM（创建节点）
+
+                // 改 DOM：把这一行的 HTML 内容塞进去
+                tr.innerHTML = `
+                    <td>${user.id}</td>
+                    <td>${user.name}</td>
+                    <td>${user.age}</td>
+                    <td>
+                        <button class="warn" data-edit='${JSON.stringify(user)}'>编辑</button>
+                        <button class="danger" data-delete='${user.id}'>删除</button>
+                    </td>
+                `;                                                // 改 DOM
+
+                // 改 DOM：把这一行插入表格
+                tbody.appendChild(tr);                            // 改 DOM
+            });
+
+            // 改 DOM：告诉页面加载完成了
+            setStatus('加载完成，共 ' + users.length + ' 条数据'); // 改 DOM
+        }
+
+        async function createUser() {
+            const payload = {
+                // 拿 DOM：从输入框里读取用户输入
+                name: nameInput.value.trim(),                     // 拿 DOM（读取 value）
+                age: Number(ageInput.value)                       // 拿 DOM（读取 value）
+            };
+
+            // ===== 发请求：向后端 POST /users 新增一条数据 =====
+            await fetch('/users', {                               // 发请求
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+
+            // 页面状态切换 + 改 DOM：新增完成后清空表单，回到默认状态
+            resetForm();
+
+            // 发请求：重新 GET 全量列表，用最新数据重画页面
+            await loadUsers();
+
+            // 改 DOM：提示新增成功
+            setStatus('新增成功');
+        }
+
+        async function updateUser() {
+            // 拿 DOM：从隐藏输入框读取当前要更新的用户 id
+            const id = userIdInput.value;                        // 拿 DOM（读取 value）
+            const payload = {
+                // 拿 DOM：读取输入框里修改后的 name 和 age
+                name: nameInput.value.trim(),                    // 拿 DOM（读取 value）
+                age: Number(ageInput.value)                      // 拿 DOM（读取 value）
+            };
+
+            // ===== 发请求：向后端 PUT /users/{id} 更新这一条数据 =====
+            await fetch('/users/' + id, {                        // 发请求
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+
+            // 页面状态切换 + 改 DOM：更新完成后退出编辑状态
+            resetForm();
+
+            // 发请求：重新 GET 全量列表，再次渲染表格
+            await loadUsers();
+
+            // 改 DOM：提示更新成功
+            setStatus('更新成功');
+        }
+
+        async function deleteUser(id) {
+            // ===== 发请求：向后端 DELETE /users/{id} 删除一条数据 =====
+            await fetch('/users/' + id, { method: 'DELETE' });   // 发请求
+
+            // 发请求：删除后重新加载全量列表
+            await loadUsers();
+
+            // 改 DOM：提示删除成功
+            setStatus('删除成功: ID=' + id);
+        }
+
+        // ===== 事件监听：给页面元素绑定行为 =====
+        saveBtn.addEventListener('click', async () => {
+            // 拿 DOM：检查输入框内容是否为空
+            if (!nameInput.value.trim() || !ageInput.value) {    // 拿 DOM（读取 value）
+                setStatus('姓名和年龄不能为空');
+                return;
+            }
+            await createUser();
+        });
+
+        updateBtn.addEventListener('click', async () => {
+            // 拿 DOM：检查当前是否存在待更新用户 id
+            if (!userIdInput.value) {                            // 拿 DOM（读取 value）
+                setStatus('当前没有可更新的用户');
+                return;
+            }
+            await updateUser();
+        });
+
+        cancelBtn.addEventListener('click', () => {
+            // 页面状态切换：点击取消后退出编辑模式
+            resetForm();
+            setStatus('已取消编辑');
+        });
+
+        reloadBtn.addEventListener('click', loadUsers);          // 点击后会发 GET 请求
+
+        tbody.addEventListener('click', async (event) => {
+            // 拿 DOM：从被点击的按钮上读取自定义属性
+            const editData = event.target.getAttribute('data-edit');      // 拿 DOM
+            const deleteId = event.target.getAttribute('data-delete');    // 拿 DOM
+
+            if (editData) {
+                // 页面状态切换：如果点的是编辑按钮，就进入编辑状态
+                startEdit(JSON.parse(editData));
+            }
+
+            if (deleteId) {
+                // 发请求：如果点的是删除按钮，就发 DELETE 请求
+                await deleteUser(deleteId);
+            }
+        });
+
+        // 发请求：页面首次打开时，自动加载一次用户列表
+        loadUsers();
+    </script>
+</body>
+</html>
